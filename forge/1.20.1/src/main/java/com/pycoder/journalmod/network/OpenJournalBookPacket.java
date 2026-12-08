@@ -1,7 +1,6 @@
 package com.pycoder.journalmod.network;
 
-import com.pycoder.journalmod.client.gui.JournalBookScreen;
-import net.minecraft.client.Minecraft;
+import com.pycoder.journalmod.client.network.ClientPacketHandler;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
@@ -29,7 +28,7 @@ public class OpenJournalBookPacket {
         NetworkEvent.Context context = contextSupplier.get();
         context.enqueueWork(() -> {
             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
-                Minecraft.getInstance().setScreen(new JournalBookScreen(bookStack));
+                ClientPacketHandler.openJournalBook(bookStack);
             });
         });
         context.setPacketHandled(true);

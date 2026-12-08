@@ -35,12 +35,7 @@ public final class ConfigFileFormatter {
     }
 
     static String formatPageChapters(String content) {
-        int keyStart = content.indexOf(PAGE_CHAPTERS_KEY);
-        if (keyStart < 0) {
-            return content;
-        }
-
-        int valueStart = content.indexOf('[', keyStart);
+        int valueStart = findPageChaptersArrayStart(content);
         if (valueStart < 0) {
             return content;
         }
@@ -50,8 +45,76 @@ public final class ConfigFileFormatter {
             return content;
         }
 
-        String formattedValue = formatArray(content.substring(valueStart, valueEnd + 1));
+        String arrayValue = content.substring(valueStart, valueEnd + 1);
+        if (containsTomlComment(arrayValue)) {
+            return content;
+        }
+
+        String formattedValue = formatArray(arrayValue);
         return content.substring(0, valueStart) + formattedValue + content.substring(valueEnd + 1);
+    }
+
+    private static int findPageChaptersArrayStart(String content) {
+        int lineStart = 0;
+        while (lineStart < content.length()) {
+            int lineEnd = content.indexOf('\n', lineStart);
+            if (lineEnd < 0) {
+                lineEnd = content.length();
+            }
+            int contentEnd = lineEnd;
+            if (contentEnd > lineStart && content.charAt(contentEnd - 1) == '\r') {
+                contentEnd--;
+            }
+
+            int cursor = skipHorizontalWhitespace(content, lineStart, contentEnd);
+            if (cursor < contentEnd && content.charAt(cursor) != '#'
+                    && content.startsWith(PAGE_CHAPTERS_KEY, cursor)) {
+                int keyEnd = cursor + PAGE_CHAPTERS_KEY.length();
+                if (keyEnd == contentEnd || Character.isWhitespace(content.charAt(keyEnd))
+                        || content.charAt(keyEnd) == '=') {
+                    cursor = skipHorizontalWhitespace(content, keyEnd, contentEnd);
+                    if (cursor < contentEnd && content.charAt(cursor) == '=') {
+                        cursor = skipHorizontalWhitespace(content, cursor + 1, contentEnd);
+                        if (cursor < contentEnd && content.charAt(cursor) == '[') {
+                            return cursor;
+                        }
+                    }
+                }
+            }
+
+            lineStart = lineEnd + 1;
+        }
+        return -1;
+    }
+
+    private static int skipHorizontalWhitespace(String content, int start, int end) {
+        int cursor = start;
+        while (cursor < end && (content.charAt(cursor) == ' ' || content.charAt(cursor) == '\t')) {
+            cursor++;
+        }
+        return cursor;
+    }
+
+    private static boolean containsTomlComment(String value) {
+        boolean inQuotes = false;
+        boolean escaped = false;
+
+        for (int i = 0; i < value.length(); i++) {
+            char current = value.charAt(i);
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (current == '\\' && inQuotes) {
+                escaped = true;
+            } else if (current == '"') {
+                inQuotes = !inQuotes;
+            } else if (current == '#' && !inQuotes) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static int findMatchingBracket(String content, int start) {

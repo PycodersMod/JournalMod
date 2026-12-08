@@ -114,6 +114,11 @@ repositories {
 
 dependencies {
     minecraft("net.minecraftforge:forge:$minecraft_version-$forge_version")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
 }
 
 tasks.withType<ProcessResources> {
@@ -139,6 +144,10 @@ tasks.withType<ProcessResources> {
 }
 
 tasks.withType<Jar> {
+    // Acceptance harnesses are loaded by ForgeGradle development runs only.
+    // Keep them out of the distributable mod artifact.
+    exclude("com/pycoder/journalmod/client/acceptance/**")
+
     manifest {
         attributes(mapOf(
             "Specification-Title" to mod_id,

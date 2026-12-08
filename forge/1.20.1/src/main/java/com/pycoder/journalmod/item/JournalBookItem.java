@@ -1,6 +1,8 @@
 package com.pycoder.journalmod.item;
 
 import com.pycoder.journalmod.config.ModConfig;
+import com.pycoder.journalmod.player.JournalBookSpaceData;
+import com.pycoder.journalmod.progress.JournalMilestoneTrigger;
 import com.pycoder.journalmod.network.ModMessages;
 import com.pycoder.journalmod.network.OpenJournalBookPacket;
 import net.minecraft.client.gui.screens.Screen;
@@ -14,6 +16,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -36,11 +42,49 @@ public class JournalBookItem extends Item {
     }
 
     @Override
+    public boolean isFireResistant() {
+        return ModConfig.JOURNAL_ITEM_FIRE_RESISTANCE.get();
+    }
+
+    @Override
+    public boolean canBeHurtBy(DamageSource source) {
+        if (source.is(DamageTypes.LAVA)) {
+            return !ModConfig.JOURNAL_ITEM_LAVA_RESISTANCE.get();
+        }
+        if (source.is(DamageTypeTags.IS_FIRE)) {
+            return !ModConfig.JOURNAL_ITEM_FIRE_RESISTANCE.get();
+        }
+        return super.canBeHurtBy(source);
+    }
+
+    @Override
+    public boolean onEntityItemUpdate(ItemStack stack, ItemEntity entity) {
+        return JournalItemBehavior.onEntityItemUpdate(entity);
+    }
+
+    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        
-        if (!level.isClientSide) {
-            openBookGUI((ServerPlayer) player, stack);
+
+        if (ModConfig.JOURNAL_BOOK_SPACE_ENABLED.get()) {
+            if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
+                if (JournalBookSpaceData.isOpen(serverPlayer.getPersistentData())) {
+                    serverPlayer.displayClientMessage(Component.translatable("message.journalmod.space_already_open"), true);
+                } else if (JournalBookSpaceData.activate(serverPlayer.getPersistentData(), stack)) {
+                    JournalMilestoneTrigger.fire(serverPlayer, "book_first_obtained");
+                    JournalMilestoneTrigger.fireForCollectedBook(serverPlayer,
+                            JournalBookSpaceData.readBook(serverPlayer.getPersistentData()));
+                    stack.shrink(1);
+                    serverPlayer.displayClientMessage(Component.translatable("message.journalmod.space_opened"), true);
+                    level.playSound(null, player.blockPosition(), SoundEvents.BOOK_PAGE_TURN,
+                            SoundSource.PLAYERS, 1.0F, 1.0F);
+                }
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
+
+        if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
+            openBookGUI(serverPlayer, stack);
         } else {
             level.playSound(player, player.blockPosition(), 
                     SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1.0F, 1.0F);
