@@ -13,7 +13,7 @@ Date: 2026-12-08 (China Standard Time)
 Command run from `forge/1.20.1`:
 
 ```powershell
-.\gradlew.bat test build --no-daemon
+.\gradlew.bat test --rerun-tasks build --no-daemon
 ```
 
 Result: `BUILD SUCCESSFUL`; 73 tests, 0 failures, 0 errors, and 0 skipped tests. `git diff --check` also passed.
