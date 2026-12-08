@@ -13,13 +13,11 @@ public class ModItems {
 
     public static final RegistryObject<Item> JOURNAL_BOOK = ITEMS.register("journal_book",
             () -> new JournalBookItem(new Item.Properties()
-                    .stacksTo(1)
-                    .fireResistant()));
+                    .stacksTo(1)));
 
     public static final RegistryObject<Item> JOURNAL_PAGE = ITEMS.register("journal_page",
             () -> new JournalPageItem(new Item.Properties()
-                    .stacksTo(1)
-                    .fireResistant()));
+                    .stacksTo(1)));
 
     public static void register(IEventBus eventBus) {
         ITEMS.register(eventBus);

@@ -1,26 +1,29 @@
 package com.pycoder.journalmod.client.gui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.pycoder.journalmod.JournalMod;
 import com.pycoder.journalmod.config.ModConfig;
 import com.pycoder.journalmod.item.JournalBookItem;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.GameNarrator;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 public class JournalBookScreen extends Screen {
@@ -30,8 +33,9 @@ public class JournalBookScreen extends Screen {
 
     private static final int BOOK_WIDTH = 256;
     private static final int BOOK_HEIGHT = 160;
+    static final int BOOK_TEXTURE_WIDTH = 512;
+    static final int BOOK_TEXTURE_HEIGHT = 320;
     private static final int PAGE_WIDTH = 110;
-    private static final int PAGE_HEIGHT = 130;
     private static final int LEFT_PAGE_X = 10;
     private static final int RIGHT_PAGE_X = 134;
     private static final int PAGE_Y = 10;
@@ -39,13 +43,15 @@ public class JournalBookScreen extends Screen {
     private static final int PAGE_TEXT_WIDTH = 92;
     private static final int TITLE_Y = 8;
     private static final int RULE_Y = 24;
-    private static final int BODY_START_Y = 35;
+    static final int BODY_START_Y = 35;
     private static final int BODY_END_Y = 116;
-    private static final int PAGE_NUMBER_Y = 121;
-    private static final int LINE_STEP = 10;
+    static final int PAGE_NUMBER_Y = 121;
+    static final int LINE_STEP = 10;
     private static final int MENU_ROW_STEP = 12;
     private static final int MENU_ROWS_PER_PAGE = 7;
-    private static final int BODY_LINES_PER_PAGE = ((BODY_END_Y - BODY_START_Y) / LINE_STEP) + 1;
+    private static final int MAX_BODY_LINES_PER_PAGE = ((BODY_END_Y - BODY_START_Y) / LINE_STEP) + 1;
+    static final int BODY_LINES_PER_PAGE = Math.min(MAX_BODY_LINES_PER_PAGE,
+            (PAGE_NUMBER_Y - BODY_START_Y) / LINE_STEP);
 
     private float openProgress = 0.0f;
     private float openProgressO = 0.0f;
@@ -54,12 +60,12 @@ public class JournalBookScreen extends Screen {
     private final ItemStack bookStack;
     private final List<Integer> collectedPages;
     private List<DisplayPage> displayPages = List.of();
+    private final Map<ResourceLocation, Optional<PageImageLoader.Dimensions>> imageDimensions = new HashMap<>();
     private int currentSpread = 0;
     private int totalSpreads = 0;
 
     private Button forwardButton;
     private Button backButton;
-    private Button closeButton;
     private Button menuButton;
 
     public JournalBookScreen(ItemStack bookStack) {
@@ -76,8 +82,8 @@ public class JournalBookScreen extends Screen {
         List<NumberedPageSource> numberedSources = buildNumberedPageSources();
         List<DisplayPage> numberedPages = buildNumberedPages(numberedSources);
         List<MenuEntry> menuEntries = buildMenuEntries(numberedSources);
-        List<DisplayPage> coverPages = paginateTextPage(PageType.COVER, ModConfig.getCoverTitle(), "Adventure Log\n\nTurn the page >", false, 0, -1);
-        List<DisplayPage> introductionPages = paginateTextPage(PageType.INTRODUCTION, "Introduction", ModConfig.getIntroduction(), false, 0, -1);
+        List<DisplayPage> coverPages = paginateRichTextPage(PageType.COVER, ModConfig.getCoverTitle(), "Adventure Log\n\nTurn the page >", false, 0);
+        List<DisplayPage> introductionPages = paginateRichTextPage(PageType.INTRODUCTION, "Introduction", ModConfig.getIntroduction(), false, 0);
         int menuPageCount = Math.max(1, (menuEntries.size() + MENU_ROWS_PER_PAGE - 1) / MENU_ROWS_PER_PAGE);
         int numberedStartIndex = coverPages.size() + introductionPages.size() + menuPageCount;
         List<DisplayPage> menuPages = buildMenuPages(menuEntries, numberedStartIndex);
@@ -117,7 +123,8 @@ public class JournalBookScreen extends Screen {
         List<DisplayPage> pages = new ArrayList<>();
         int pageNumber = 1;
         for (NumberedPageSource source : sources) {
-            List<DisplayPage> sourcePages = paginateTextPage(source.type(), source.title(), source.content(), true, pageNumber, pages.size());
+            List<DisplayPage> sourcePages = paginateRichTextPage(source.type(), source.title(),
+                    source.content(), true, pageNumber);
             pages.addAll(sourcePages);
             pageNumber += sourcePages.size();
         }
@@ -129,7 +136,7 @@ public class JournalBookScreen extends Screen {
         int pageNumber = 1;
         int displayPageIndex = 0;
         for (NumberedPageSource source : sources) {
-            int pageCount = paginateBodyLines(source.content()).size();
+            int pageCount = paginateContent(source.content()).size();
             entries.add(new MenuEntry(source.title(), source.chapter(), pageNumber, displayPageIndex));
             pageNumber += pageCount;
             displayPageIndex += pageCount;
@@ -157,9 +164,10 @@ public class JournalBookScreen extends Screen {
         return pages;
     }
 
-    private List<DisplayPage> paginateTextPage(PageType type, String title, String content, boolean numbered, int firstPageNumber, int sourcePageIndex) {
-        List<List<FormattedCharSequence>> pages = paginateBodyLines(content);
-        List<DisplayPage> displayPages = new ArrayList<>();
+    private List<DisplayPage> paginateRichTextPage(PageType type, String title, String content,
+                                                  boolean numbered, int firstPageNumber) {
+        List<PageContentLayout.Page> pages = paginateContent(content);
+        List<DisplayPage> display = new ArrayList<>();
         Component titleComponent = type == PageType.CHAPTER
                 ? Component.literal(title).withStyle(ChatFormatting.BOLD)
                 : Component.literal(title);
@@ -167,21 +175,41 @@ public class JournalBookScreen extends Screen {
         for (int i = 0; i < pages.size(); i++) {
             int pageNumber = numbered ? firstPageNumber + i : 0;
             Component pageTitle = i == 0 ? titleComponent : Component.literal(title + " " + (i + 1));
-            displayPages.add(new DisplayPage(type, pageTitle, pages.get(i), List.of(), numbered, pageNumber));
+            display.add(new DisplayPage(type, pageTitle, pages.get(i).elements(), List.of(), numbered, pageNumber));
         }
-        return displayPages;
+        return display;
     }
 
-    private List<List<FormattedCharSequence>> paginateBodyLines(String content) {
-        List<FormattedCharSequence> lines = wrapText(content);
-        List<List<FormattedCharSequence>> pages = new ArrayList<>();
-        for (int start = 0; start < lines.size(); start += BODY_LINES_PER_PAGE) {
-            pages.add(new ArrayList<>(lines.subList(start, Math.min(lines.size(), start + BODY_LINES_PER_PAGE))));
-        }
-        if (pages.isEmpty()) {
-            pages.add(List.of());
-        }
-        return pages;
+    private List<PageContentLayout.Page> paginateContent(String content) {
+        return PageContentPaginator.paginate(content, this::wrapText, this::getImageDimensions,
+                PAGE_TEXT_WIDTH, BODY_LINES_PER_PAGE * (double) LINE_STEP, LINE_STEP);
+    }
+
+    private Optional<PageImageLoader.Dimensions> getImageDimensions(ResourceLocation location) {
+        return this.imageDimensions.computeIfAbsent(location, key -> {
+            if (PageImagePath.isExternal(key)) {
+                Optional<PageImageTextureManager.LoadedImage> external = PageImageTextureManager.load(key);
+                if (external.isPresent()) {
+                    return Optional.of(external.get().dimensions());
+                }
+                JournalMod.LOGGER.warn("Journal page image {} is missing or invalid in the instance image folder; keeping its marker visible", key);
+                return Optional.empty();
+            }
+            PageImageLoader.Result result = PageImageLoader.load(key, resourceLocation -> {
+                Optional<Resource> resource = this.minecraft.getResourceManager().getResource(resourceLocation);
+                return resource.isPresent() ? resource.get().open() : null;
+            });
+            if (result.status() == PageImageLoader.Status.LOADED) {
+                return Optional.of(result.dimensions());
+            }
+            if (result.status() == PageImageLoader.Status.MISSING) {
+                JournalMod.LOGGER.warn("Journal page image {} is missing; keeping its marker visible", key);
+            } else {
+                JournalMod.LOGGER.warn("Journal page image {} could not be read; keeping its marker visible", key,
+                        result.failure());
+            }
+            return Optional.empty();
+        });
     }
 
     private List<FormattedCharSequence> wrapText(String content) {
@@ -208,33 +236,20 @@ public class JournalBookScreen extends Screen {
         int centerX = (this.width - BOOK_WIDTH) / 2;
         int centerY = (this.height - BOOK_HEIGHT) / 2;
 
-        this.forwardButton = this.addRenderableWidget(
-                Button.builder(Component.literal(">"), button -> pageForward())
-                        .pos(centerX + BOOK_WIDTH - 26, centerY + BOOK_HEIGHT - 22)
-                        .size(20, 20)
-                        .build()
-        );
+        this.forwardButton = this.addRenderableWidget(new JournalBookIconButton(
+                centerX + BOOK_WIDTH - 30, centerY + BOOK_HEIGHT - 25,
+                JournalBookIconButton.Icon.NEXT,
+                Component.translatable("gui.journalmod.next_page"), button -> pageForward()));
 
-        this.backButton = this.addRenderableWidget(
-                Button.builder(Component.literal("<"), button -> pageBack())
-                        .pos(centerX + 6, centerY + BOOK_HEIGHT - 22)
-                        .size(20, 20)
-                        .build()
-        );
+        this.backButton = this.addRenderableWidget(new JournalBookIconButton(
+                centerX + 6, centerY + BOOK_HEIGHT - 25,
+                JournalBookIconButton.Icon.PREVIOUS,
+                Component.translatable("gui.journalmod.previous_page"), button -> pageBack()));
 
-        this.closeButton = this.addRenderableWidget(
-                Button.builder(CommonComponents.GUI_DONE, button -> closeBook())
-                        .pos(this.width / 2 - 50, centerY + BOOK_HEIGHT + 8)
-                        .size(100, 20)
-                        .build()
-        );
-
-        this.menuButton = this.addRenderableWidget(
-                Button.builder(Component.translatable("gui.journalmod.menu"), button -> goToFirstMenuPage())
-                        .pos(centerX + BOOK_WIDTH / 2 - 20, centerY + 4)
-                        .size(40, 16)
-                        .build()
-        );
+        this.menuButton = this.addRenderableWidget(new JournalBookIconButton(
+                centerX + BOOK_WIDTH / 2 - 12, centerY + 4,
+                JournalBookIconButton.Icon.CONTENTS,
+                Component.translatable("gui.journalmod.return_to_contents"), button -> goToFirstMenuPage()));
 
         updateButtonVisibility();
     }
@@ -328,7 +343,10 @@ public class JournalBookScreen extends Screen {
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.setShaderTexture(0, BOOK_TEXTURE);
 
-        guiGraphics.blit(BOOK_TEXTURE, centerX, centerY, 0, 0, BOOK_WIDTH, BOOK_HEIGHT);
+        guiGraphics.blit(BOOK_TEXTURE, centerX, centerY, BOOK_WIDTH, BOOK_HEIGHT,
+                0.0F, 0.0F,
+                BOOK_TEXTURE_WIDTH, BOOK_TEXTURE_HEIGHT,
+                BOOK_TEXTURE_WIDTH, BOOK_TEXTURE_HEIGHT);
 
         int leftPageIndex = this.currentSpread * 2;
         renderDisplayPage(guiGraphics, centerX + LEFT_PAGE_X, centerY + PAGE_Y, getPageAt(leftPageIndex));
@@ -344,7 +362,7 @@ public class JournalBookScreen extends Screen {
         if (page.type() == PageType.MENU) {
             renderMenuRows(guiGraphics, x, y, page.menuRows());
         } else {
-            renderBodyLines(guiGraphics, x, y, page.lines());
+            renderBodyElements(guiGraphics, x, y, page.elements());
         }
         if (page.numbered()) {
             renderPageNumber(guiGraphics, x, y, page.pageNumber());
@@ -361,14 +379,30 @@ public class JournalBookScreen extends Screen {
         guiGraphics.hLine(x + PAGE_TEXT_X, x + PAGE_WIDTH - PAGE_TEXT_X, y + RULE_Y, 0x8B4513);
     }
 
-    private void renderBodyLines(GuiGraphics guiGraphics, int x, int y, List<FormattedCharSequence> lines) {
-        int lineY = y + BODY_START_Y;
-        for (FormattedCharSequence line : lines) {
-            if (lineY > y + BODY_END_Y) {
-                break;
+    private void renderBodyElements(GuiGraphics guiGraphics, int x, int y,
+                                    List<PageContentLayout.PlacedElement> elements) {
+        for (PageContentLayout.PlacedElement element : elements) {
+            double elementY = y + BODY_START_Y + element.y();
+            if (element instanceof PageContentLayout.PlacedText text) {
+                guiGraphics.drawString(this.font, text.line(), x + PAGE_TEXT_X, (int) Math.round(elementY), 0x3E2723, false);
+            } else if (element instanceof PageContentLayout.PlacedImage image) {
+                renderPageImage(guiGraphics, x + PAGE_TEXT_X, elementY, image);
             }
-            guiGraphics.drawString(this.font, line, x + PAGE_TEXT_X, lineY, 0x3E2723, false);
-            lineY += LINE_STEP;
+        }
+    }
+
+    private void renderPageImage(GuiGraphics guiGraphics, int x, double y, PageContentLayout.PlacedImage image) {
+        ResourceLocation texture = PageImagePath.isExternal(image.resource())
+                ? PageImageTextureManager.texture(image.resource()).orElse(image.resource())
+                : image.resource();
+        guiGraphics.pose().pushPose();
+        try {
+            guiGraphics.pose().translate(x + image.xOffset(), y, 0.0);
+            guiGraphics.pose().scale((float) image.scale(), (float) image.scale(), 1.0F);
+            guiGraphics.blit(texture, 0, 0, 0.0F, 0.0F,
+                    image.textureWidth(), image.textureHeight(), image.textureWidth(), image.textureHeight());
+        } finally {
+            guiGraphics.pose().popPose();
         }
     }
 
@@ -474,7 +508,7 @@ public class JournalBookScreen extends Screen {
 
     private record MenuRow(String title, boolean chapter, int pageNumber, int targetSpread) {}
 
-    private record DisplayPage(PageType type, Component title, List<FormattedCharSequence> lines,
+    private record DisplayPage(PageType type, Component title, List<PageContentLayout.PlacedElement> elements,
                                List<MenuRow> menuRows, boolean numbered, int pageNumber) {
         private boolean showReturnToMenu() {
             return this.type == PageType.CHAPTER || this.type == PageType.CONTENT;

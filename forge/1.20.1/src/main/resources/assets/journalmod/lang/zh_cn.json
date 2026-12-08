@@ -14,7 +14,17 @@
   "message.journalmod.no_journal_book": "§c未持有日志书",
   "message.journalmod.page_already_added": "§e已添加这页",
   "message.journalmod.page_added": "§a已添加书页",
+  "message.journalmod.space_opened": "§a日志书空间已开启",
+  "message.journalmod.space_already_open": "§e日志书空间已开启",
+  "message.journalmod.space_not_open": "§c请先右键日志书开启日志书空间",
+  "message.journalmod.space_storage_invalid": "§c日志书空间数据不可用，书页未消耗",
+
+  "key.journalmod.open_space": "打开日志书空间",
+  "key.categories.journalmod": "日志书",
 
   "gui.journalmod.menu": "目录",
-  "gui.journalmod.chapter": "第%d章"
+  "gui.journalmod.chapter": "第%d章",
+  "gui.journalmod.previous_page": "上一页",
+  "gui.journalmod.next_page": "下一页",
+  "gui.journalmod.return_to_contents": "返回目录"
 }

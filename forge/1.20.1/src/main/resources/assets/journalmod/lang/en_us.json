@@ -14,7 +14,17 @@
   "message.journalmod.no_journal_book": "§cNo journal book in inventory",
   "message.journalmod.page_already_added": "§ePage already added",
   "message.journalmod.page_added": "§aPage added",
+  "message.journalmod.space_opened": "§aJournal Book Space opened",
+  "message.journalmod.space_already_open": "§eJournal Book Space is already open",
+  "message.journalmod.space_not_open": "§cUse a Journal Book first to open your space",
+  "message.journalmod.space_storage_invalid": "§cJournal Book Space data is unavailable; page was not consumed",
+
+  "key.journalmod.open_space": "Open Journal Book Space",
+  "key.categories.journalmod": "Journal Book",
 
   "gui.journalmod.menu": "MENU",
-  "gui.journalmod.chapter": "Chapter %d"
+  "gui.journalmod.chapter": "Chapter %d",
+  "gui.journalmod.previous_page": "Previous page",
+  "gui.journalmod.next_page": "Next page",
+  "gui.journalmod.return_to_contents": "Return to contents"
 }

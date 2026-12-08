@@ -24,5 +24,11 @@ public class ModMessages {
                 .encoder(OpenJournalBookPacket::toBytes)
                 .consumerMainThread(OpenJournalBookPacket::handle)
                 .add();
+
+        INSTANCE.messageBuilder(OpenJournalSpaceRequestPacket.class, packetId++, NetworkDirection.PLAY_TO_SERVER)
+                .decoder(OpenJournalSpaceRequestPacket::new)
+                .encoder(OpenJournalSpaceRequestPacket::toBytes)
+                .consumerMainThread(OpenJournalSpaceRequestPacket::handle)
+                .add();
     }
 }
